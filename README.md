@@ -1,6 +1,6 @@
 # Gym form coach
 
-A web app that shows an animated demo in 3D of 68 gym exercises, then uses the camera to draw a guide line, count reps and suggest corrections during a set.
+A web app that shows an animated demo in 3D of 69 gym exercises, then uses the camera to draw a guide line, count reps and suggest corrections during a set.
 
 - `index.html`: page and styles
 - `data.js`: exercises, machines and the three-day plan
