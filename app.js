@@ -2,6 +2,7 @@
 const $=i=>document.getElementById(i),show=(i,v)=>$(i).hidden=!v,byId=id=>EX.find(e=>e.id==id);
 const still=matchMedia('(prefers-reduced-motion: reduce)').matches;
 const store={get(k,d){try{return JSON.parse(localStorage.getItem('gfc-'+k))??d}catch{return d}},set(k,v){try{localStorage.setItem('gfc-'+k,JSON.stringify(v))}catch{}}};
+const unitOf=e=>e.unit||(e.hold?'seconds':'reps');
 let ex=null,rate=1,clock=0,part=store.get('part','All');
 
 /* ---------- training log: private database when available, this browser otherwise ---------- */
@@ -14,36 +15,51 @@ function saveSets(){store.set('log-'+today(),sets);drawLog();if(docRef&&ready){c
   const had=s.exists&&Array.isArray(s.data().sets)?s.data().sets:[];ready=true;const n=merge(had,sets);const more=n.length>had.length;sets=n;more?saveSets():(store.set('log-'+today(),sets),drawLog())}catch{}})();
 function addSet(id,reps,clean,kg){sets=[...sets,{t:Date.now(),id,reps,clean,kg}];saveSets()}
 function drawLog(){show('logNone',!sets.length);$('log').replaceChildren(...sets.map(s=>{const e=byId(s.id),li=document.createElement('li'),d=document.createElement('div'),sm=document.createElement('small'),b=document.createElement('button');
-  d.textContent=e?e.n:'Exercise';sm.textContent=`${+s.reps||0} ${e?.hold?'seconds':'reps'}${+s.kg?`, ${+s.kg} kg`:''}${s.clean!=null&&!e?.hold?`, ${+s.clean} with good form`:''}`;d.append(sm);b.textContent='Remove';b.onclick=()=>{sets=sets.filter(x=>x.t!=s.t);saveSets()};li.append(d,b);return li}));drawDays()}
+  d.textContent=e?e.n:'Exercise';sm.textContent=`${+s.reps||0} ${e?unitOf(e):'reps'}${+s.kg?`, ${+s.kg} kg`:''}${s.clean!=null&&!e?.hold?`, ${+s.clean} with good form`:''}`;d.append(sm);b.textContent='Remove';b.onclick=()=>{sets=sets.filter(x=>x.t!=s.t);saveSets()};li.append(d,b);return li}));drawDays()}
 function drawDays(){$('days').innerHTML=PLAN.map(([n,l])=>`<div><h3>${n}</h3>${l.split(' ').map(i=>{const c=sets.filter(s=>s.id==i).length;return`<button data-ex="${i}">${byId(i).n}<i>${c?c+' of 3 done':'3 sets'}</i></button>`}).join('')}</div>`).join('')}
 
 /* ---------- pages ---------- */
-function drawList(){const gs=['All',...new Set(EX.map(e=>e.g))];
+let mach=store.get('mach','');const thumb=e=>{const i=EX.indexOf(e),r=Math.ceil(EX.length/8)-1;return`<i class="th" style="background-position:${(i%8)/7*100}% ${(i/8|0)/r*100}%"></i>`};
+$('mach').innerHTML='<option value="">All machines</option>'+MACH.map(m=>`<option value="${m.id}">${m.n} (${m.e.length})</option>`).join('');$('mach').value=mach;if(!$('mach').value)$('mach').value=mach='';
+$('mach').onchange=()=>{mach=$('mach').value;part='All';store.set('mach',mach);drawList()};
+function drawList(){const gs=['All',...new Set(EX.map(e=>e.g))],m=MACH.find(x=>x.id==mach),l=EX.filter(e=>(part=='All'||e.g==part)&&(!m||m.e.includes(e.id)));
   $('chips').innerHTML=gs.map(g=>`<button data-g="${g}" aria-pressed="${g==part}">${g}</button>`).join('');
-  $('list').innerHTML=EX.filter(e=>part=='All'||e.g==part).map(e=>`<button data-ex="${e.id}"><svg viewBox="20 10 340 262" aria-hidden="true" fill="none" stroke-linecap="round">${scene(e,.55)}</svg><b>${e.n}</b><span>${e.w}</span></button>`).join('')}
-function route(){const id=location.hash.slice(1);ex=byId(id)||null;show('home',!ex);show('exv',!!ex);clock=0;$('note').textContent=Date.now()-store.get('asked',0)<20000?'If you just allowed the camera, tap Start live set again.':'';show('help',false);
+  $('num').textContent=l.length?`${l.length} exercise${l.length==1?'':'s'}`:'None for this body part on this machine. Choose All or another machine.';
+  $('list').innerHTML=l.map(e=>`<button data-ex="${e.id}">${thumb(e)}<b>${e.n}</b><span>${e.w}</span></button>`).join('')}
+function route(){const id=location.hash.slice(1);ex=byId(id)||null;show('home',!ex);show('exv',!!ex);clock=0;$(ex?'stage':'hero3').append($('box'));$('note').textContent=Date.now()-store.get('asked',0)<20000?'If you just allowed the camera, tap Start live set again.':'';show('help',false);
   if(!ex)return;
   $('exn').textContent=ex.n;$('exw').textContent=ex.w;$('exu').textContent=ex.u;$('exs').textContent=ex.s;$('exx').textContent=ex.x;
-  $('place').textContent=ex.manual?'This movement is too small for the camera to judge, so count it yourself and save the set.':ex.front?'Phone position: at chest height, 2–3 m '+(ex.id=='reardelt'?'behind you':'in front of you')+', so your head, hips and both hands stay in view.':ex.lie?'Phone position: at bench or floor height, 2–3 m to your side, turned sideways so your whole body fits.':'Phone position: at hip height, 2–3 m directly to your side, so your whole body stays in view.';
-  show('liveRow',!ex.manual);$('repsL').textContent=ex.hold?'Seconds':'Reps';
-  const m=store.get('t-'+ex.id,{});$('reps').value=m.r||(ex.hold?30:10);$('kg').value=m.k??'';scrollTo(0,0);frame()}
+  $('place').textContent=ex.manual?`The camera can’t judge this movement reliably, so ${ex.unit?'time':'count'} it yourself and save the set.`:ex.front?'Phone position: at chest height, 2–3 m '+(ex.id=='reardelt'?'behind you':'in front of you')+', so your head, hips and both hands stay in view.':ex.lie?'Phone position: at bench or floor height, 2–3 m to your side, turned sideways so your whole body fits.':'Phone position: at hip height, 2–3 m directly to your side, so your whole body stays in view.';
+  show('liveRow',!ex.manual);$('repsL').textContent=unitOf(ex)[0].toUpperCase()+unitOf(ex).slice(1);
+  const m=store.get('t-'+ex.id,{});$('reps').value=m.r||(ex.unit=='minutes'?5:ex.hold||ex.unit?30:10);$('kg').value=m.k??'';scrollTo(0,0);frame()}
 const vals=()=>({r:Math.max(1,Math.min(300,Math.round(+$('reps').value)||10)),k:Math.max(0,Math.min(500,+$('kg').value||0))});
 for(const i of['reps','kg'])$(i).addEventListener('input',()=>ex&&store.set('t-'+ex.id,{r:+$('reps').value,k:$('kg').value}));
 addEventListener('hashchange',route);
 document.addEventListener('click',e=>{const b=e.target.closest('[data-ex]'),g=e.target.closest('[data-g]');if(b){closeLive();location.hash=b.dataset.ex}if(g){part=g.dataset.g;store.set('part',part);drawList()}});
 $('back').onclick=()=>{location.hash='';route();$('all').scrollIntoView()};
 $('pickBtn').onclick=()=>$('all').scrollIntoView({behavior:still?'auto':'smooth'});
-$('slow').onclick=()=>{rate=rate==1?.4:1;$('slow').setAttribute('aria-pressed',rate!=1);$('slow').textContent=rate==1?'Slow motion':'Normal speed'};
-$('hand').onclick=()=>{const v=vals();addSet(ex.id,v.r,null,v.k);$('note').textContent=`Saved ${v.r} ${ex.hold?'seconds':'reps'}. Rest 1–2 minutes before the next set.`};
+$('hand').onclick=()=>{const v=vals();addSet(ex.id,v.r,null,v.k);$('note').textContent=`Saved ${v.r} ${unitOf(ex)}. Rest 1–2 minutes before the next set.`};
 
-/* ---------- demo animation, with the same yellow line used live ---------- */
-function guide(e){if(e.top||e.std||e.manual||e.hold)return'';const P=Array.from({length:21},(_,i)=>joints(e,mix(e,i/20),DEMO)[e.tk]);
-  const l=P.map((p,i)=>(i?'L':'M')+p[0].toFixed(1)+' '+p[1].toFixed(1)).join('');
-  return`<path d="${l}" stroke="#2b1518" stroke-width="8"/><path d="${l}" stroke="#ffc42e" stroke-width="4"/>`+[P[0],P[20]].map(p=>Ci(p[0],p[1],5,'#ffc42e','#2b1518')).join('')}
-function frame(){const e=ex||byId('squat'),[p,q]=demoPhase(e,clock),s=$(ex?'demo':'heroSvg');s.setAttribute('fill','none');s.setAttribute('stroke-linecap','round');s.innerHTML=scene(e,e.hold?0:p)+guide(e);
-  if(ex&&$('cue').textContent!=ex.c[q])$('cue').textContent=ex.c[q]}
-let last=0;(function tick(n){const d=Math.min(.1,(n-last)/1000||0);last=n;if($('live').hidden&&!still){clock+=d*rate;frame()}requestAnimationFrame(tick)})(0);
-if(still){let p=0;setInterval(()=>{if(ex&&$('live').hidden){p=(p+2.2)%4.4;clock=p;frame()}},2500)}
+/* ---------- 3D demo: one figure, shown on the home page or the exercise page ---------- */
+const script=s=>new Promise((ok,no)=>{const e=document.createElement('script');e.src=s;e.onload=ok;e.onerror=()=>no(Error('load'));document.head.append(e)});
+const box3=$('c3'),hint=$('hint');let fig=null,paused=still,shown=null;
+script('three.min.js').then(()=>{fig=new Figure3D(box3);frame()}).catch(()=>{hint.textContent='The 3D demo could not load on this device. The written steps still apply.'});
+function frame(){const e=ex||byId('squat'),[p,q]=demoPhase(e,clock);
+  if(ex&&$('cue').textContent!=ex.c[q])$('cue').textContent=ex.c[q];
+  if(!fig)return;if(shown!=e.id){shown=e.id;fig.show(e)}
+  const r=box3.getBoundingClientRect();if(r.bottom<0||r.top>innerHeight||!r.width)return;fig.resize(Math.round(r.width),Math.round(r.height));fig.pose(e.hold?0:p);fig.render()}
+let last=0;(function tick(n){const d=Math.min(.1,(n-last)/1000||0);last=n;if($('live').hidden){if(!paused)clock+=d*rate;frame()}requestAnimationFrame(tick)})(0);
+const lab=()=>{$('pause').textContent=paused?'Play':'Pause'};lab();$('pause').onclick=()=>{paused=!paused;lab()};
+$('slow').onclick=()=>{rate=rate==1?.35:1;$('slow').setAttribute('aria-pressed',rate!=1);$('slow').textContent=rate==1?'Slow':'Normal'};
+const VIEW={front:[Math.PI/2,.12],side:[0,.1],back:[-Math.PI/2,.12],top:[0,1.45]};
+document.querySelectorAll('[data-view]').forEach(b=>b.onclick=()=>{if(fig)[fig.az,fig.el]=VIEW[b.dataset.view]});
+const pt=new Map();let gap=0;
+box3.addEventListener('pointerdown',e=>{box3.setPointerCapture(e.pointerId);pt.set(e.pointerId,[e.clientX,e.clientY]);gap=0});
+box3.addEventListener('pointermove',e=>{const o=pt.get(e.pointerId);if(!o||!fig)return;const n=[e.clientX,e.clientY];pt.set(e.pointerId,n);
+  if(pt.size==1)fig.turn((n[0]-o[0])*.01,(n[1]-o[1])*.008);else{const[a,b]=[...pt.values()],g=Math.hypot(a[0]-b[0],a[1]-b[1]);if(gap)fig.scale(g/gap);gap=g}});
+for(const t of['pointerup','pointercancel'])box3.addEventListener(t,e=>{pt.delete(e.pointerId);gap=0});
+box3.addEventListener('wheel',e=>{if(e.ctrlKey||ex){e.preventDefault();fig?.scale(e.deltaY<0?1.08:.93)}},{passive:false});
+box3.addEventListener('keydown',e=>{const k={ArrowLeft:[-.12,0],ArrowRight:[.12,0],ArrowUp:[0,.1],ArrowDown:[0,-.1]}[e.key];if(k&&fig){e.preventDefault();fig.turn(...k)}else if(e.key=='+'||e.key=='-')fig?.scale(e.key=='+'?1.1:.9)});
 
 /* ---------- camera ---------- */
 const video=$('video'),cv=$('cv'),cx=cv.getContext('2d');
@@ -70,7 +86,6 @@ function closeLive(){if($('live').hidden)return;stopCam();clearInterval(restT);s
 
 /* ---------- body tracking: MoveNet runs on this device ---------- */
 let model=null,loading=null;
-const script=s=>new Promise((ok,no)=>{const e=document.createElement('script');e.src=s;e.onload=ok;e.onerror=()=>no(Error('load'));document.head.append(e)});
 function loadModel(){return loading??=(async()=>{
   const lib=self.tf?0:script('tf.min.js');
   const r=await fetch('movenet.json');if(!r.ok)throw Error('model');

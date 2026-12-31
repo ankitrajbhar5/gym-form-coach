@@ -29,7 +29,7 @@ class Coach{
     if(e.front){const c=mid(r.j.s,r.j2.s)[0];
       return[r.j,r.j2].map(j=>{const s=Math.sign(j.s[0]-c)||1;
         return mk(j.w,p=>{if(e.fp)return[s*(e.fp[0][0]+(e.fp[1][0]-e.fp[0][0])*p),e.fp[0][1]];
-          const v=mix(e,p),E=go([0,0],v[0],BODY.u),W=go(E,v[1],BODY.f);return[s*W[0],W[1]]})})}
+          const v=e.la.map((x,i)=>x+(e.lb[i]-x)*p),E=go([0,0],v[0],BODY.u),W=go(E,v[1],BODY.f);return[s*W[0],W[1]]})})}
     const d=r.dir*this.flip;
     return[mk(r.j[e.tk],p=>{const q=joints(e,mix(e,p),BODY,[0,0])[e.tk];return[d*q[0],q[1]]})]}
   flipLine(){this.flip*=-1;const n=this.reps;this.reset();this.reps=n}
